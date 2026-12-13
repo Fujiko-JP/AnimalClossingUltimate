@@ -1,26 +1,21 @@
-Author: Nanquitas
+Author: Animal Crossing Ultimate Team
 
-Version: # Plugin version
+Version:
     Major: 0
-    Minor: 7
-    Revision: 2
+    Minor: 1
+    Revision: 0
 
-Targets: # Low TitleId of games which are compatibles with this plugin (0 for all)
+Targets: 00086200
 
-Title: CTRPF - Blank Template
+Title: Animal Crossing Ultimate
 
-Summary: A CTRPF Plugin, with a lot of tools
+Summary: Japanese foundation plugin for Tobidase Doubutsu no Mori
 
 Description: |
-  This plugin gives you access to a set of tools to edit your games
-
-  Features:
-    - Memory searcher
-    - Hex Editor
-    - Code creator
-    - Code import from file
-    - Action Replay engine with extra capabilities
-    - Super fast screenshot engine
+  A modular CTRPluginFramework plugin foundation for the Japanese
+  release of Animal Crossing: New Leaf.
+  This first build contains the Japanese menu structure and safe
+  informational entries only. Game-memory features are not enabled.
 
 Compatibility: Any
 
