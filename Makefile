@@ -1,108 +1,81 @@
 .SUFFIXES:
 
 ifeq ($(strip $(DEVKITARM)),)
-$(error "Please set DEVKITARM in your environment. export DEVKITARM=<path to>devkitARM")
+$(error DEVKITARM is not set. Use the devkitpro/devkitarm container.)
+endif
+ifeq ($(strip $(DEVKITPRO)),)
+$(error DEVKITPRO is not set. Use the devkitpro/devkitarm container.)
 endif
 
-TOPDIR 		?= 	$(CURDIR)
+TOPDIR   := $(CURDIR)
 include $(DEVKITARM)/3ds_rules
 
-CTRPFLIB	?=	$(DEVKITPRO)/libctrpf
+TARGET   := AnimalCrossingUltimate
+PLGINFO  := plugin.plgInfo
+BUILD    := build
+SOURCES  := source
+INCLUDES := include
 
-TARGET		:= 	$(notdir $(CURDIR))
-PLGINFO 	:= 	CTRPluginFramework.plgInfo
+# CTRPluginFramework is supplied by the CTRPF Blank Template environment.
+CTRPFLIB ?= $(DEVKITPRO)/libctrpf
 
-BUILD		:= 	Build
-INCLUDES	:= 	Includes
-SOURCES 	:= 	Sources
+ARCH     := -march=armv6k -mtune=mpcore -mfloat-abi=hard -mtp=soft
+CFLAGS   := $(ARCH) -Os -mword-relocations -fomit-frame-pointer \
+            -ffunction-sections -fno-strict-aliasing -D__3DS__ \
+            -finput-charset=UTF-8 -fexec-charset=UTF-8
+CXXFLAGS := $(CFLAGS) -fno-rtti -fno-exceptions -std=gnu++11
+ASFLAGS  := $(ARCH)
+LDFLAGS  := -T $(TOPDIR)/3gx.ld $(ARCH) -Os \
+            -Wl,--gc-sections,--strip-discarded,--strip-debug
 
-#---------------------------------------------------------------------------------
-# options for code generation
-#---------------------------------------------------------------------------------
-ARCH		:=	-march=armv6k -mtune=mpcore -mfloat-abi=hard -mtp=soft
+LIBS     := -lctrpf -lctru
+LIBDIRS  := $(CTRPFLIB) $(CTRULIB) $(PORTLIBS)
 
-CFLAGS		:=	$(ARCH) -Os -mword-relocations \
-				-fomit-frame-pointer -ffunction-sections -fno-strict-aliasing
-
-CFLAGS		+=	$(INCLUDE) -D__3DS__
-
-CXXFLAGS	:= $(CFLAGS) -fno-rtti -fno-exceptions -std=gnu++11
-
-ASFLAGS		:=	$(ARCH)
-LDFLAGS		:= -T $(TOPDIR)/3gx.ld $(ARCH) -Os -Wl,--gc-sections,--strip-discarded,--strip-debug
-
-LIBS		:= -lctrpf -lctru
-LIBDIRS		:= 	$(CTRPFLIB) $(CTRULIB) $(PORTLIBS)
-
-#---------------------------------------------------------------------------------
-# no real need to edit anything past this point unless you need to add additional
-# rules for different file extensions
-#---------------------------------------------------------------------------------
 ifneq ($(BUILD),$(notdir $(CURDIR)))
-#---------------------------------------------------------------------------------
+export OUTPUT   := $(CURDIR)/$(TARGET)
+export TOPDIR   := $(CURDIR)
+export VPATH    := $(CURDIR)/$(SOURCES)
+export DEPSDIR  := $(CURDIR)/$(BUILD)
 
-export OUTPUT	:=	$(CURDIR)/$(TARGET)
-export TOPDIR	:=	$(CURDIR)
-export VPATH	:=	$(foreach dir,$(SOURCES),$(CURDIR)/$(dir)) \
-					$(foreach dir,$(DATA),$(CURDIR)/$(dir))
+CPPFILES := $(notdir $(wildcard $(SOURCES)/*.cpp))
+CFILES   := $(notdir $(wildcard $(SOURCES)/*.c))
+SFILES   := $(notdir $(wildcard $(SOURCES)/*.s))
+export LD       := $(CXX)
+export OFILES   := $(CPPFILES:.cpp=.o) $(CFILES:.c=.o) $(SFILES:.s=.o)
+export INCLUDE  := -I$(CURDIR)/$(INCLUDES) \
+                   -I$(CTRPFLIB)/include \
+                   -I$(CTRULIB)/include \
+                   -I$(BUILD)
+export LIBPATHS := -L$(CTRPFLIB)/lib -L$(CTRULIB)/lib $(foreach d,$(PORTLIBS),-L$(d)/lib)
 
-export DEPSDIR	:=	$(CURDIR)/$(BUILD)
+.PHONY: all clean re check-deps
+all: check-deps $(BUILD)
 
-CFILES			:=	$(foreach dir,$(SOURCES),$(notdir $(wildcard $(dir)/*.c)))
-CPPFILES		:=	$(foreach dir,$(SOURCES),$(notdir $(wildcard $(dir)/*.cpp)))
-SFILES			:=	$(foreach dir,$(SOURCES),$(notdir $(wildcard $(dir)/*.s)))
-
-export LD 		:= 	$(CXX)
-export OFILES	:=	$(CPPFILES:.cpp=.o) $(CFILES:.c=.o) $(SFILES:.s=.o)
-export INCLUDE	:=	$(foreach dir,$(INCLUDES),-I $(CURDIR)/$(dir) ) \
-					$(foreach dir,$(LIBDIRS),-I $(dir)/include) \
-					-I $(CURDIR)/$(BUILD)
-
-export LIBPATHS	:=	$(foreach dir,$(LIBDIRS),-L $(dir)/lib)
-
-.PHONY: $(BUILD) clean all
-
-#---------------------------------------------------------------------------------
-all: $(BUILD)
+check-deps:
+	@test -f "$(CTRPFLIB)/include/CTRPluginFramework.hpp" || \
+	  (echo "ERROR: CTRPluginFramework headers not found at $(CTRPFLIB)/include"; exit 1)
+	@test -f "$(CTRPFLIB)/lib/libctrpf.a" || \
+	  (echo "ERROR: libctrpf.a not found at $(CTRPFLIB)/lib"; exit 1)
+	@command -v 3gxtool >/dev/null || \
+	  (echo "ERROR: 3gxtool is not installed"; exit 1)
 
 $(BUILD):
-	@[ -d $@ ] || mkdir -p $@
-	@$(MAKE) --no-print-directory -C $(BUILD) -f $(CURDIR)/Makefile
+	@mkdir -p $@
+	@$(MAKE) --no-print-directory -C $(BUILD) -f $(TOPDIR)/Makefile
 
-#---------------------------------------------------------------------------------
 clean:
-	@echo clean ... 
-	@rm -fr $(BUILD) $(OUTPUT).3gx $(OUTPUT).elf
+	rm -rf $(BUILD) $(OUTPUT).3gx $(OUTPUT).elf
 
 re: clean all
 
-#---------------------------------------------------------------------------------
-
 else
+DEPENDS := $(OFILES:.o=.d)
 
-DEPENDS	:=	$(OFILES:.o=.d)
+$(OUTPUT).3gx: $(OFILES)
 
-#---------------------------------------------------------------------------------
-# main targets
-#---------------------------------------------------------------------------------
-$(OUTPUT).3gx : $(OFILES)
-
-#---------------------------------------------------------------------------------
-# you need a rule like this for each extension you use as binary data
-#---------------------------------------------------------------------------------
-%.bin.o	:	%.bin
-#---------------------------------------------------------------------------------
-	@echo $(notdir $<)
-	@$(bin2o)
-
-#---------------------------------------------------------------------------------
-.PRECIOUS: %.elf
 %.3gx: %.elf
-#---------------------------------------------------------------------------------
-	@echo creating $(notdir $@)
-	@3gxtool -s $(word 1, $^) $(TOPDIR)/$(PLGINFO) $@
+	@echo "Creating $(notdir $@)"
+	@3gxtool -s $(word 1,$^) $(TOPDIR)/$(PLGINFO) $@
 
 -include $(DEPENDS)
-
-#---------------------------------------------------------------------------------
 endif
